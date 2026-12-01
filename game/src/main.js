@@ -1,6 +1,4 @@
-// Lumen Catcher — the loop: a fixed-step simulation, a canvas renderer, and the
-// screen-reader status line. The game runs from static files with no network.
-
+// Entry point for Lumen Catcher: wiring, fixed-step loop, and sounds.
 import { FIELD, STEP, BEST_KEY } from './config.js';
 import { createRandom } from './random.js';
 import { createInput, ACTION_CONFIRM, ACTION_PAUSE } from './input.js';
@@ -13,78 +11,88 @@ const canvas = document.getElementById('game');
 const statusEl = document.getElementById('status');
 const ctx = canvas.getContext('2d');
 
-const params = new URLSearchParams(location.search);
+// Seed and scene come from the URL so screenshots stay reproducible.
+const params = new URLSearchParams(window.location.search);
 const seed = Number(params.get('seed') || 1);
-const shot = params.get('shot') || '';
+const shot = params.get('shot');
 
 const random = createRandom(seed * 7919 + 13);
 const world = createWorld(random);
 const input = createInput(canvas);
 const audio = createAudio();
 
-// Stars for the backdrop, placed once.
+// One fixed set of background stars for the whole session.
 const stars = [];
 for (let i = 0; i < 90; i++) {
-  stars.push({ x: random() * FIELD.width, y: random() * 520, r: 1 + random() * 2, tw: random() });
+  stars.push({
+    x: random.next() * 1280,
+    y: random.next() * 520,
+    r: 1 + random.next() * 2,
+    tw: random.next(),
+  });
 }
 
+// Load the saved best score, tolerating a missing or blocked storage.
+let best = 0;
 try {
-  world.best = Number(localStorage.getItem(BEST_KEY) || 0) || 0;
-} catch {
-  world.best = 0;
+  best = Number(window.localStorage.getItem(BEST_KEY)) || 0;
+} catch (err) {
+  best = 0;
 }
+world.best = best;
 
 function saveBest() {
-  if (world.score > world.best) {
-    world.best = world.score;
-    try {
-      localStorage.setItem(BEST_KEY, String(world.best));
-    } catch {
-      // Private mode: the best score just lives for this visit.
-    }
+  if (world.score <= world.best) return;
+  world.best = world.score;
+  try {
+    window.localStorage.setItem(BEST_KEY, String(world.best));
+  } catch (err) {
+    // Storage unavailable; the in-memory best still shows this session.
   }
 }
 
+// Fit the 1280x720 field into the window, letterboxed and centred.
 function fit() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  canvas.style.width = `${w}px`;
-  canvas.style.height = `${h}px`;
+  const cw = window.innerWidth;
+  const ch = window.innerHeight;
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
   const scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
-  const ox = (canvas.width - FIELD.width * scale) / 2;
-  const oy = (canvas.height - FIELD.height * scale) / 2;
-  ctx.setTransform(scale, 0, 0, scale, ox, oy);
-  input.rect = () => {
-    const r = canvas.getBoundingClientRect();
-    return { left: r.left, width: r.width };
-  };
+  const offsetX = (canvas.width - FIELD.width * scale) / 2;
+  const offsetY = (canvas.height - FIELD.height * scale) / 2;
+  ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+  input.rect = () => ({ left: offsetX / dpr, width: (FIELD.width * scale) / dpr });
 }
 window.addEventListener('resize', fit);
 fit();
 
-if (shot) applyShot(world, shot, seed);
+// Screenshot scenes (start / play / end) are staged before the first frame.
+if (shot) {
+  applyShot(world, shot, seed);
+}
 
-let last = performance.now();
-let acc = 0;
+// ---- main loop -------------------------------------------------------------
+
 let paused = false;
-let announced = '';
+let last = performance.now();
+let accumulator = 0;
+let lastStatus = '';
 
-function announce(text) {
-  if (text !== announced) {
-    announced = text;
-    statusEl.textContent = text;
+function statusText() {
+  if (world.phase === PHASE_PLAY) {
+    return `Score ${world.score}, wave ${world.wave}, ${world.lives} lives, combo ${world.combo}.`;
   }
+  if (world.phase === PHASE_OVER) {
+    return `Game over. Final score ${world.score}. Press space to play again.`;
+  }
+  return 'Lumen Catcher. Press space to play.';
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = (now - last) / 1000;
+  const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
-  if (dt > 0.25) dt = 0.25;
-  acc += dt;
 
   const actions = input.takeActions();
   if (actions & ACTION_PAUSE) paused = !paused;
@@ -98,21 +106,20 @@ function frame(now) {
   }
 
   if (!paused) {
-    while (acc >= STEP) {
+    accumulator += dt;
+    while (accumulator >= STEP) {
+      accumulator -= STEP;
       const beforeScore = world.score;
       const beforeLives = world.lives;
       const beforeWave = world.wave;
       const beforePhase = world.phase;
       update(world, input, STEP);
-      acc -= STEP;
-      // Sounds for what just happened.
-      if (world.score > beforeScore) {
-        if (world.score - beforeScore >= 50) audio.star();
-        else audio.catch(world.combo);
-      }
+      const gained = world.score - beforeScore;
+      if (gained >= 50) audio.star();
+      else if (gained > 0) audio.catch(world.combo);
       if (world.lives < beforeLives) audio.hurt();
       if (world.wave > beforeWave) audio.wave(world.wave);
-      if (world.phase === PHASE_OVER && beforePhase !== PHASE_OVER) {
+      if (beforePhase !== PHASE_OVER && world.phase === PHASE_OVER) {
         saveBest();
         audio.over();
       }
@@ -120,12 +127,12 @@ function frame(now) {
   }
 
   draw(ctx, world, stars);
-  if (world.phase === PHASE_PLAY) {
-    announce(`Score ${world.score}, wave ${world.wave}, ${world.lives} lives, combo ${world.combo}.`);
-  } else if (world.phase === PHASE_OVER) {
-    announce(`Game over. Final score ${world.score}. Press space to play again.`);
-  } else {
-    announce('Lumen Catcher. Press space to play.');
+
+  const text = statusText();
+  if (text !== lastStatus) {
+    statusEl.textContent = text;
+    lastStatus = text;
   }
 }
+
 requestAnimationFrame(frame);

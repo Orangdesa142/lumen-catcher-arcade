@@ -1,60 +1,60 @@
-// Lumen Catcher — every tuning number and colour in one place.
-// The playfield is a fixed 1280x720 logical area; the renderer scales it to
-// the window, so no rule below depends on the screen size.
+// Lumen Catcher — semua angka tuning dan warna terpusat di sini.
+// Nilai-nilai di bawah adalah data permainan; ubah satu tempat,
+// seluruh simulasi dan gambar ikut berubah.
 
-export const FIELD = { width: 1280, height: 720, groundY: 672 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+// ---- Lapangan dan detak simulasi ----
+export const WIDTH = 1280;
+export const HEIGHT = 720;
+export const LOGICAL_WIDTH = WIDTH;
+export const LOGICAL_HEIGHT = HEIGHT;
+export const GROUND_Y = 672;
 export const STEP = 1 / 60;
+export const FIXED_DT = STEP;
 
-export const PLAYER = {
-  radius: 30,
-  speed: 620,
-  invulnerable: 1.6,
-  catchY: 600,
-};
+// ---- Pemain (lentera kecil) ----
+export const PLAYER_RADIUS = 30;
+export const PLAYER_SPEED = 620;
+export const PLAYER_INVULNERABLE = 1.6;
+export const PLAYER_INVULN_SECONDS = PLAYER_INVULNERABLE;
+export const CATCH_Y = 600;
+export const START_LIVES = 3;
+export const LIVES = START_LIVES;
 
-export const LIVES = 3;
+// ---- Mote cahaya emas ----
+export const MOTE_RADIUS = 14;
+export const MOTE_BASE_SPEED = 200;
+export const MOTE_SPEED_PER_WAVE = 26;
+export const MOTE_SPEED_JITTER = 70;
+export const MOTE_SPAWN_INTERVAL = 0.85;
+export const MOTE_SPAWN_MIN = 0.3;
+export const MOTE_VALUE = 10;
+export const MOTE_POINTS = MOTE_VALUE;
 
-/** Light motes: the good things. Caught for points; a streak builds the combo. */
-export const MOTE = {
-  radius: 14,
-  speed: 200,
-  speedPerWave: 26,
-  speedJitter: 70,
-  interval: 0.85,
-  intervalScale: 0.9,
-  minInterval: 0.3,
-  points: 10,
-};
+// ---- Wisp bayangan ungu ----
+export const WISP_RADIUS = 18;
+export const WISP_BASE_SPEED = 230;
+export const WISP_SPEED_PER_WAVE = 30;
+export const WISP_SPEED_JITTER = 80;
+export const WISP_SPAWN_INTERVAL = 2.2;
+export const WISP_SPAWN_MIN = 0.7;
 
-/** Shadow wisps: the bad things. Touching one costs a life and resets the combo. */
-export const WISP = {
-  radius: 18,
-  speed: 230,
-  speedPerWave: 30,
-  speedJitter: 80,
-  interval: 2.2,
-  intervalScale: 0.88,
-  minInterval: 0.7,
-};
+// ---- Bintang terang langka ----
+export const STAR_RADIUS = 20;
+export const STAR_SPEED = 170;
+export const STAR_SPAWN_INTERVAL = 9;
+export const STAR_SPAWN_JITTER = 4;
+export const STAR_VALUE = 50;
+export const STAR_POINTS = STAR_VALUE;
 
-/** A rare bright star, worth five motes and a full combo step. */
-export const STAR = {
-  radius: 20,
-  speed: 170,
-  interval: 9,
-  intervalJitter: 4,
-  points: 50,
-};
-
-/** Seconds of play per wave, and the last wave: speeds and spawn rates stop growing there. */
-export const WAVE = { seconds: 18, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
+// ---- Gelombang (wave) dan pool ----
+export const WAVE_DURATION = 18;
+export const WAVE_SECONDS = WAVE_DURATION;
+export const MAX_WAVE = 12;
 export const POOL_SIZE = 72;
+export const FALL_POOL_SIZE = POOL_SIZE;
 
-export const PALETTE = {
+// ---- Palet warna ----
+export const COLORS = {
   backdrop: '#0b0e1e',
   skyTop: '#141a3a',
   skyBottom: '#0b0e1e',
@@ -72,8 +72,29 @@ export const PALETTE = {
   heart: '#ff5d73',
   combo: '#ffb52e',
 };
+export const PALETTE = COLORS;
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the best score is kept between visits (this browser only). */
+// ---- Teks dan penyimpanan ----
+export const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const FONT = FONT_FAMILY;
 export const BEST_KEY = 'lumen-catcher.best';
+
+// Interval spawn mote pada wave tertentu (makin cepat tiap wave).
+export function moteInterval(wave) {
+  return Math.max(MOTE_SPAWN_MIN, MOTE_SPAWN_INTERVAL * Math.pow(0.9, wave - 1));
+}
+
+// Interval spawn wisp pada wave tertentu.
+export function wispInterval(wave) {
+  return Math.max(WISP_SPAWN_MIN, WISP_SPAWN_INTERVAL * Math.pow(0.88, wave - 1));
+}
+
+// ---- Bentuk kelompok untuk modul gambar dan loop ----
+// Modul gambar dan loop utama memakai objek kelompok ini; nilainya sama
+// dengan konstanta di atas, hanya dikemas per kelompok agar impornya ringkas.
+export const FIELD = { width: WIDTH, height: HEIGHT, groundY: GROUND_Y };
+export const PLAYER = { radius: PLAYER_RADIUS, speed: PLAYER_SPEED, invulnerable: PLAYER_INVULNERABLE, catchY: CATCH_Y };
+export const MOTE = { radius: MOTE_RADIUS, speed: MOTE_BASE_SPEED, speedPerWave: MOTE_SPEED_PER_WAVE, speedJitter: MOTE_SPEED_JITTER, interval: MOTE_SPAWN_INTERVAL, intervalScale: 0.9, minInterval: MOTE_SPAWN_MIN, points: MOTE_VALUE };
+export const WISP = { radius: WISP_RADIUS, speed: WISP_BASE_SPEED, speedPerWave: WISP_SPEED_PER_WAVE, speedJitter: WISP_SPEED_JITTER, interval: WISP_SPAWN_INTERVAL, intervalScale: 0.88, minInterval: WISP_SPAWN_MIN };
+export const STAR = { radius: STAR_RADIUS, speed: STAR_SPEED, interval: STAR_SPAWN_INTERVAL, intervalJitter: STAR_SPAWN_JITTER, points: STAR_VALUE };
+export const WAVE = { seconds: WAVE_DURATION, max: MAX_WAVE };

@@ -1,67 +1,105 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice. The pointer also steers: the lantern follows
-// the mouse or touch horizontally.
+// Masukan pemain: keyboard + pointer, dengan flag sekali-pakai.
+// Loop utama membaca arah tiap frame, lalu mengambil flag aksi
+// (confirm / pause) yang terkumpul sejak pengambilan terakhir.
 
+// Bit untuk flag aksi sekali-pakai.
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
+// Tombol keyboard yang kita tangani.
+const LEFT_KEYS = new Set(['ArrowLeft', 'KeyA']);
+const RIGHT_KEYS = new Set(['ArrowRight', 'KeyD']);
+const CONFIRM_KEYS = new Set(['Space', 'Enter']);
+const PAUSE_KEYS = new Set(['KeyP', 'Escape']);
 
 export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
+  const held = new Set();
+  let pendingActions = 0;
   let pointerX = null;
+  let pointerDown = false;
 
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-    pointerX = null;
-  });
-  target.addEventListener('pointerdown', (event) => {
-    actions |= ACTION_CONFIRM;
-    pointerX = event.clientX;
-  });
-  target.addEventListener('pointermove', (event) => {
-    if (event.buttons > 0) pointerX = event.clientX;
-  });
-  target.addEventListener('pointerup', () => {
-    pointerX = null;
-  });
-
-  return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
+  // Diisi loop utama dengan fungsi () => { left, width, ... }
+  // yang dipakai untuk mengubah x pointer (piksel CSS) menjadi
+  // koordinat lapangan. Awalnya belum ada.
+  const input = {
+    rect: null,
     direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
+      const left = held.has('ArrowLeft') || held.has('KeyA');
+      const right = held.has('ArrowRight') || held.has('KeyD');
+      if (left && right) return 0;
+      if (left) return -1;
+      if (right) return 1;
+      return 0;
     },
-    /** The pointer's horizontal position in CSS pixels, or null when not steering. */
     pointer() {
-      return pointerX;
+      return pointerDown ? pointerX : null;
     },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
     takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+      const actions = pendingActions;
+      pendingActions = 0;
+      return actions;
     },
   };
+
+  function isHandled(code) {
+    return (
+      LEFT_KEYS.has(code) ||
+      RIGHT_KEYS.has(code) ||
+      CONFIRM_KEYS.has(code) ||
+      PAUSE_KEYS.has(code)
+    );
+  }
+
+  function onKeyDown(event) {
+    if (!isHandled(event.code)) return;
+    event.preventDefault();
+    // Tombol aksi hanya dicatat sekali per tekanan (abaikan auto-repeat).
+    if (event.repeat) return;
+    if (CONFIRM_KEYS.has(event.code)) pendingActions |= ACTION_CONFIRM;
+    if (PAUSE_KEYS.has(event.code)) pendingActions |= ACTION_PAUSE;
+    held.add(event.code);
+  }
+
+  function onKeyUp(event) {
+    if (!isHandled(event.code)) return;
+    event.preventDefault();
+    held.delete(event.code);
+  }
+
+  function onPointerDown(event) {
+    pointerDown = true;
+    pointerX = event.clientX;
+  }
+
+  function onPointerMove(event) {
+    if (!pointerDown) return;
+    pointerX = event.clientX;
+  }
+
+  function releasePointer() {
+    pointerDown = false;
+    pointerX = null;
+  }
+
+  function onBlur() {
+    held.clear();
+    releasePointer();
+  }
+
+  const source = target || (typeof window !== 'undefined' ? window : null);
+  if (source && source.addEventListener) {
+    source.addEventListener('keydown', onKeyDown);
+    source.addEventListener('keyup', onKeyUp);
+    source.addEventListener('pointerdown', onPointerDown);
+    source.addEventListener('pointermove', onPointerMove);
+    source.addEventListener('pointerup', releasePointer);
+    source.addEventListener('pointercancel', releasePointer);
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('blur', onBlur);
+  }
+
+  return input;
 }
+
+export default createInput;

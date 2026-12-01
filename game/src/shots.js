@@ -1,42 +1,75 @@
-// Screenshot scenes: deterministic setups the maker uses to photograph the game.
-// ?shot=start shows the title screen, ?shot=play a busy mid-game moment,
-// ?shot=end the game-over screen with a final score. The seed keeps them repeatable.
+// Adegan deterministik untuk screenshot: layar awal, permainan
+// berjalan, dan game over. Posisi benda ditulis tetap di sini
+// supaya ketiga gambar selalu sama setiap kali diambil.
 
-import { FIELD, PLAYER } from './config.js';
+import { WIDTH, MOTE_RADIUS, WISP_RADIUS, STAR_RADIUS, CATCH_Y } from './config.js';
 import { PHASE_START, PHASE_PLAY, PHASE_OVER, startGame } from './world.js';
+import { createRandom } from './random.js';
 
+const RADIUS_BY_KIND = {
+  mote: MOTE_RADIUS,
+  wisp: WISP_RADIUS,
+  star: STAR_RADIUS,
+};
+
+// Kosongkan pool, lalu letakkan benda-benda yang diminta
+// pada slot pertama secara berurutan.
+function placeFalls(world, items, vy, wobble, phaseStep, spin) {
+  for (const fall of world.falls) fall.active = false;
+  items.forEach(([kind, x, y], index) => {
+    const slot = world.falls[index];
+    if (!slot) return;
+    slot.active = true;
+    slot.kind = kind;
+    slot.x = x;
+    slot.y = y;
+    slot.vy = vy;
+    slot.r = RADIUS_BY_KIND[kind];
+    slot.wobble = wobble;
+    slot.phase = phaseStep * index;
+    slot.spin = spin;
+  });
+}
+
+function clearMessage(world) {
+  world.message = '';
+  world.messageTime = 0;
+}
+
+// Susun satu adegan screenshot pada dunia yang diberikan.
+// `seed` (bila diisi) mengatur ulang RNG dunia agar deterministik.
 export function applyShot(world, shot, seed) {
+  if (seed !== undefined && seed !== null) {
+    world.random = createRandom(seed);
+  }
+
   if (shot === 'start') {
     world.phase = PHASE_START;
     world.time = 1.2;
     world.best = 1240;
     world.score = 0;
     world.wave = 1;
+    world.waveTime = 0;
     world.lives = 3;
-    // A few motes and a wisp drifting down behind the title.
-    const spots = [
-      { kind: 'mote', x: 240, y: 180 },
-      { kind: 'mote', x: 420, y: 120 },
-      { kind: 'mote', x: 860, y: 200 },
-      { kind: 'wisp', x: 640, y: 150 },
-      { kind: 'mote', x: 1020, y: 260 },
-    ];
-    let i = 0;
-    for (const f of world.falls) {
-      if (i >= spots.length) break;
-      f.active = true;
-      f.kind = spots[i].kind;
-      f.x = spots[i].x;
-      f.y = spots[i].y;
-      f.vy = 120;
-      f.r = spots[i].kind === 'wisp' ? 18 : 14;
-      f.wobble = 20;
-      f.phase = i;
-      f.spin = 0;
-      i++;
-    }
-    return;
+    world.player.x = WIDTH / 2;
+    world.player.y = CATCH_Y;
+    placeFalls(
+      world,
+      [
+        ['mote', 240, 180],
+        ['mote', 420, 120],
+        ['mote', 860, 200],
+        ['mote', 1020, 260],
+        ['wisp', 640, 150],
+      ],
+      120,
+      20,
+      1,
+      0,
+    );
+    return world;
   }
+
   if (shot === 'play') {
     startGame(world);
     world.time = 26;
@@ -47,38 +80,30 @@ export function applyShot(world, shot, seed) {
     world.combo = 7;
     world.bestCombo = 9;
     world.caught = 48;
-    world.message = '';
-    world.messageTime = 0;
-    // A busy sky: motes to catch, wisps to dodge, a star up high.
-    const spots = [
-      { kind: 'mote', x: 180, y: 140 },
-      { kind: 'mote', x: 320, y: 260 },
-      { kind: 'wisp', x: 480, y: 120 },
-      { kind: 'mote', x: 560, y: 340 },
-      { kind: 'star', x: 700, y: 90 },
-      { kind: 'mote', x: 820, y: 220 },
-      { kind: 'wisp', x: 960, y: 160 },
-      { kind: 'mote', x: 1080, y: 300 },
-      { kind: 'mote', x: 1180, y: 120 },
-      { kind: 'wisp', x: 240, y: 420 },
-    ];
-    let i = 0;
-    for (const f of world.falls) {
-      if (i >= spots.length) break;
-      f.active = true;
-      f.kind = spots[i].kind;
-      f.x = spots[i].x;
-      f.y = spots[i].y;
-      f.vy = 200;
-      f.r = spots[i].kind === 'wisp' ? 18 : spots[i].kind === 'star' ? 20 : 14;
-      f.wobble = 24;
-      f.phase = i * 0.7;
-      f.spin = 0.4;
-      i++;
-    }
-    world.player.x = FIELD.width / 2 - 40;
-    return;
+    clearMessage(world);
+    world.player.x = 600;
+    placeFalls(
+      world,
+      [
+        ['mote', 180, 140],
+        ['mote', 320, 260],
+        ['wisp', 480, 120],
+        ['mote', 560, 340],
+        ['star', 700, 90],
+        ['mote', 820, 220],
+        ['wisp', 960, 160],
+        ['mote', 1080, 300],
+        ['mote', 1180, 120],
+        ['wisp', 240, 420],
+      ],
+      200,
+      24,
+      0.7,
+      0.4,
+    );
+    return world;
   }
+
   if (shot === 'end') {
     startGame(world);
     world.phase = PHASE_OVER;
@@ -90,7 +115,11 @@ export function applyShot(world, shot, seed) {
     world.combo = 0;
     world.bestCombo = 12;
     world.caught = 87;
-    world.message = '';
-    return;
+    clearMessage(world);
+    return world;
   }
+
+  throw new Error(`Unknown shot: ${shot}`);
 }
+
+export default applyShot;
